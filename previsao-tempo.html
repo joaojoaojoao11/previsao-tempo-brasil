@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Previsão do Tempo - Capitais do Brasil</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: linear-gradient(135deg, #1a1a2e, #16213e, #0f3460);
+      min-height: 100vh;
+      color: #fff;
+      padding: 24px 16px;
+    }
+
+    h1 {
+      text-align: center;
+      font-size: 2rem;
+      margin-bottom: 8px;
+      color: #e0f2fe;
+    }
+
+    .subtitle {
+      text-align: center;
+      color: #94a3b8;
+      margin-bottom: 32px;
+      font-size: 0.9rem;
+    }
+
+    #status {
+      text-align: center;
+      color: #38bdf8;
+      margin-bottom: 20px;
+      font-size: 0.9rem;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+      gap: 16px;
+      max-width: 1400px;
+      margin: 0 auto;
+    }
+
+    .card {
+      background: rgba(255,255,255,0.07);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 16px;
+      padding: 20px 16px;
+      text-align: center;
+      backdrop-filter: blur(8px);
+      transition: transform 0.2s, background 0.2s;
+    }
+
+    .card:hover {
+      transform: translateY(-4px);
+      background: rgba(255,255,255,0.12);
+    }
+
+    .card .estado {
+      font-size: 0.72rem;
+      color: #94a3b8;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 4px;
+    }
+
+    .card .cidade {
+      font-size: 1rem;
+      font-weight: 600;
+      color: #e2e8f0;
+      margin-bottom: 12px;
+    }
+
+    .card .icone {
+      font-size: 2.4rem;
+      margin-bottom: 8px;
+    }
+
+    .card .temperatura {
+      font-size: 2rem;
+      font-weight: 700;
+      color: #fff;
+    }
+
+    .card .descricao {
+      font-size: 0.8rem;
+      color: #cbd5e1;
+      margin: 6px 0 12px;
+    }
+
+    .card .detalhes {
+      display: flex;
+      justify-content: space-around;
+      font-size: 0.75rem;
+      color: #94a3b8;
+      border-top: 1px solid rgba(255,255,255,0.1);
+      padding-top: 10px;
+    }
+
+    .card .detalhes span { display: flex; flex-direction: column; gap: 2px; align-items: center; }
+    .card .detalhes b { color: #e2e8f0; font-size: 0.85rem; }
+
+    .loading { color: #64748b; font-size: 1.5rem; }
+
+    .erro { color: #f87171; font-size: 0.8rem; margin-top: 8px; }
+
+    footer {
+      text-align: center;
+      color: #475569;
+      font-size: 0.75rem;
+      margin-top: 40px;
+    }
+  </style>
+</head>
+<body>
+
+<h1>🌤️ Previsão do Tempo</h1>
+<p class="subtitle">Capitais do Brasil — Dados em tempo real</p>
+<p id="status">Carregando dados...</p>
+
+<div class="grid" id="grid"></div>
+
+<footer>Dados fornecidos por <a href="https://open-meteo.com" style="color:#38bdf8">Open-Meteo</a> · Atualizado agora</footer>
+
+<script>
+const capitais = [
+  { cidade: 'Rio Branco',      estado: 'AC', lat: -9.975,   lon: -67.824 },
+  { cidade: 'Maceió',          estado: 'AL', lat: -9.666,   lon: -35.735 },
+  { cidade: 'Macapá',          estado: 'AP', lat: 0.034,    lon: -51.066 },
+  { cidade: 'Manaus',          estado: 'AM', lat: -3.119,   lon: -60.022 },
+  { cidade: 'Salvador',        estado: 'BA', lat: -12.971,  lon: -38.501 },
+  { cidade: 'Fortaleza',       estado: 'CE', lat: -3.717,   lon: -38.543 },
+  { cidade: 'Brasília',        estado: 'DF', lat: -15.780,  lon: -47.929 },
+  { cidade: 'Vitória',         estado: 'ES', lat: -20.319,  lon: -40.338 },
+  { cidade: 'Goiânia',         estado: 'GO', lat: -16.686,  lon: -49.264 },
+  { cidade: 'São Luís',        estado: 'MA', lat: -2.529,   lon: -44.303 },
+  { cidade: 'Cuiabá',          estado: 'MT', lat: -15.601,  lon: -56.097 },
+  { cidade: 'Campo Grande',    estado: 'MS', lat: -20.469,  lon: -54.620 },
+  { cidade: 'Belo Horizonte',  estado: 'MG', lat: -19.917,  lon: -43.934 },
+  { cidade: 'Belém',           estado: 'PA', lat: -1.455,   lon: -48.503 },
+  { cidade: 'João Pessoa',     estado: 'PB', lat: -7.115,   lon: -34.863 },
+  { cidade: 'Curitiba',        estado: 'PR', lat: -25.428,  lon: -49.273 },
+  { cidade: 'Recife',          estado: 'PE', lat: -8.054,   lon: -34.881 },
+  { cidade: 'Teresina',        estado: 'PI', lat: -5.092,   lon: -42.803 },
+  { cidade: 'Rio de Janeiro',  estado: 'RJ', lat: -22.906,  lon: -43.172 },
+  { cidade: 'Natal',           estado: 'RN', lat: -5.795,   lon: -35.209 },
+  { cidade: 'Porto Alegre',    estado: 'RS', lat: -30.034,  lon: -51.217 },
+  { cidade: 'Porto Velho',     estado: 'RO', lat: -8.761,   lon: -63.900 },
+  { cidade: 'Boa Vista',       estado: 'RR', lat: 2.819,    lon: -60.673 },
+  { cidade: 'Florianópolis',   estado: 'SC', lat: -27.595,  lon: -48.548 },
+  { cidade: 'São Paulo',       estado: 'SP', lat: -23.549,  lon: -46.633 },
+  { cidade: 'Aracaju',         estado: 'SE', lat: -10.947,  lon: -37.073 },
+  { cidade: 'Palmas',          estado: 'TO', lat: -10.184,  lon: -48.334 },
+];
+
+function codigoParaInfo(code) {
+  if (code === 0)            return { icone: '☀️',  desc: 'Céu limpo' };
+  if (code <= 2)             return { icone: '🌤️',  desc: 'Parcialmente nublado' };
+  if (code === 3)            return { icone: '☁️',  desc: 'Nublado' };
+  if (code <= 49)            return { icone: '🌫️',  desc: 'Névoa/neblina' };
+  if (code <= 59)            return { icone: '🌦️',  desc: 'Garoa' };
+  if (code <= 69)            return { icone: '🌧️',  desc: 'Chuva' };
+  if (code <= 79)            return { icone: '❄️',  desc: 'Neve' };
+  if (code <= 82)            return { icone: '🌧️',  desc: 'Chuva forte' };
+  if (code <= 86)            return { icone: '🌨️',  desc: 'Neve forte' };
+  if (code <= 99)            return { icone: '⛈️',  desc: 'Tempestade' };
+  return { icone: '🌡️', desc: 'Desconhecido' };
+}
+
+function criarCardVazio(capital) {
+  const div = document.createElement('div');
+  div.className = 'card';
+  div.id = `card-${capital.estado}`;
+  div.innerHTML = `
+    <div class="estado">${capital.estado}</div>
+    <div class="cidade">${capital.cidade}</div>
+    <div class="icone loading">⏳</div>
+    <div class="temperatura">--°C</div>
+    <div class="descricao">Carregando...</div>
+    <div class="detalhes">
+      <span>💧<b>--%</b>Umidade</span>
+      <span>💨<b>-- km/h</b>Vento</span>
+    </div>
+  `;
+  return div;
+}
+
+function preencherCard(capital, dados) {
+  const c = dados.current;
+  const info = codigoParaInfo(c.weather_code);
+  const card = document.getElementById(`card-${capital.estado}`);
+  card.innerHTML = `
+    <div class="estado">${capital.estado}</div>
+    <div class="cidade">${capital.cidade}</div>
+    <div class="icone">${info.icone}</div>
+    <div class="temperatura">${Math.round(c.temperature_2m)}°C</div>
+    <div class="descricao">${info.desc}</div>
+    <div class="detalhes">
+      <span>💧<b>${c.relative_humidity_2m}%</b>Umidade</span>
+      <span>💨<b>${Math.round(c.wind_speed_10m)} km/h</b>Vento</span>
+    </div>
+  `;
+}
+
+function erroCard(capital, msg) {
+  const card = document.getElementById(`card-${capital.estado}`);
+  card.innerHTML += `<div class="erro">${msg}</div>`;
+}
+
+async function carregarTempo() {
+  const grid = document.getElementById('grid');
+  const status = document.getElementById('status');
+
+  // Criar todos os cards vazios primeiro
+  capitais.forEach(c => grid.appendChild(criarCardVazio(c)));
+
+  // Buscar dados em paralelo
+  let concluidos = 0;
+  const total = capitais.length;
+
+  const promessas = capitais.map(async (capital) => {
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${capital.lat}&longitude=${capital.lon}` +
+      `&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m` +
+      `&timezone=America%2FSao_Paulo`;
+    try {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error('Erro na API');
+      const dados = await res.json();
+      preencherCard(capital, dados);
+    } catch (e) {
+      erroCard(capital, 'Falha ao carregar');
+    } finally {
+      concluidos++;
+      status.textContent = `Carregando... ${concluidos}/${total}`;
+    }
+  });
+
+  await Promise.all(promessas);
+  const agora = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  status.textContent = `✅ Dados atualizados às ${agora}`;
+}
+
+carregarTempo();
+</script>
+</body>
+</html>
