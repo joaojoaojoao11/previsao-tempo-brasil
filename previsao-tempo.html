@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Previsão do Tempo - Capitais do Brasil</title>
+  <script src="https://d3js.org/d3.v7.min.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -12,164 +13,262 @@
       background: linear-gradient(135deg, #1a1a2e, #16213e, #0f3460);
       min-height: 100vh;
       color: #fff;
-      padding: 24px 16px;
+      padding: 20px 16px;
     }
 
-    h1 {
-      text-align: center;
-      font-size: 2rem;
-      margin-bottom: 8px;
-      color: #e0f2fe;
+    header { text-align: center; margin-bottom: 20px; }
+    h1 { font-size: 2rem; color: #e0f2fe; margin-bottom: 4px; }
+    .subtitle { color: #94a3b8; font-size: 0.9rem; }
+    #status { color: #38bdf8; font-size: 0.85rem; margin-top: 8px; }
+
+    /* LAYOUT */
+    .layout {
+      display: flex;
+      gap: 24px;
+      max-width: 1400px;
+      margin: 0 auto;
+      align-items: flex-start;
     }
 
-    .subtitle {
-      text-align: center;
-      color: #94a3b8;
-      margin-bottom: 32px;
-      font-size: 0.9rem;
+    /* MAP PANEL */
+    .mapa-wrapper {
+      position: sticky;
+      top: 20px;
+      width: 420px;
+      flex-shrink: 0;
     }
 
-    #status {
-      text-align: center;
-      color: #38bdf8;
-      margin-bottom: 20px;
-      font-size: 0.9rem;
+    #mapa {
+      width: 100%;
+      height: auto;
+      filter: drop-shadow(0 4px 24px rgba(0,0,0,0.5));
     }
+
+    .estado-path {
+      stroke: #1e3a5f;
+      stroke-width: 0.7;
+      cursor: pointer;
+      transition: stroke-width 0.1s, stroke 0.1s;
+    }
+
+    /* TOOLTIP */
+    .tooltip {
+      position: fixed;
+      background: rgba(10, 18, 40, 0.97);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      border-radius: 14px;
+      padding: 14px 18px;
+      pointer-events: none;
+      z-index: 999;
+      backdrop-filter: blur(12px);
+      min-width: 170px;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+      transition: opacity 0.1s;
+    }
+
+    .tooltip.hidden { display: none; }
+    .tt-estado { font-size: 0.68rem; color: #64748b; text-transform: uppercase; letter-spacing: 0.1em; }
+    .tt-cidade { font-weight: 700; font-size: 1.05rem; color: #e2e8f0; margin-bottom: 8px; }
+    .tt-linha { display: flex; align-items: center; gap: 8px; }
+    .tt-temp { font-size: 2rem; font-weight: 800; color: #fff; }
+    .tt-icone { font-size: 1.8rem; }
+    .tt-desc { font-size: 0.78rem; color: #94a3b8; margin-top: 4px; }
+    .tt-extras { display: flex; gap: 14px; margin-top: 8px; font-size: 0.75rem; color: #94a3b8; border-top: 1px solid rgba(255,255,255,0.08); padding-top: 8px; }
+
+    /* LEGEND */
+    .legenda {
+      margin-top: 14px;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 12px;
+      padding: 12px 16px;
+    }
+
+    .legenda-titulo {
+      font-size: 0.7rem;
+      color: #64748b;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      display: block;
+      margin-bottom: 10px;
+    }
+
+    .legenda-itens { display: flex; flex-wrap: wrap; gap: 8px; }
+
+    .legenda-item {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.72rem;
+      color: #cbd5e1;
+    }
+
+    .legenda-cor {
+      width: 14px;
+      height: 14px;
+      border-radius: 4px;
+      flex-shrink: 0;
+    }
+
+    /* CARDS */
+    .cards-wrapper { flex: 1; min-width: 0; }
 
     .grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-      gap: 16px;
-      max-width: 1400px;
-      margin: 0 auto;
+      grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+      gap: 13px;
     }
 
     .card {
       background: rgba(255,255,255,0.07);
       border: 1px solid rgba(255,255,255,0.12);
       border-radius: 16px;
-      padding: 20px 16px;
+      padding: 18px 14px;
       text-align: center;
       backdrop-filter: blur(8px);
-      transition: transform 0.2s, background 0.2s;
+      cursor: pointer;
+      transition: transform 0.2s, background 0.2s, border-color 0.25s, box-shadow 0.25s;
     }
 
-    .card:hover {
-      transform: translateY(-4px);
-      background: rgba(255,255,255,0.12);
+    .card:hover { transform: translateY(-3px); background: rgba(255,255,255,0.1); }
+
+    .card.destacado {
+      border-color: #38bdf8;
+      background: rgba(56, 189, 248, 0.12);
+      box-shadow: 0 0 22px rgba(56, 189, 248, 0.3);
+      transform: translateY(-3px);
     }
 
-    .card .estado {
-      font-size: 0.72rem;
-      color: #94a3b8;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      margin-bottom: 4px;
+    @keyframes pulso {
+      0%   { box-shadow: 0 0 0 0   rgba(56,189,248,0.7); }
+      100% { box-shadow: 0 0 0 22px rgba(56,189,248,0); }
     }
 
-    .card .cidade {
-      font-size: 1rem;
-      font-weight: 600;
-      color: #e2e8f0;
-      margin-bottom: 12px;
-    }
+    .card.pulso { animation: pulso 0.55s ease-out; }
 
-    .card .icone {
-      font-size: 2.4rem;
-      margin-bottom: 8px;
-    }
+    .card .estado { font-size: 0.68rem; color: #64748b; text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 2px; }
+    .card .cidade { font-size: 0.88rem; font-weight: 600; color: #e2e8f0; margin-bottom: 10px; line-height: 1.3; }
+    .card .icone { font-size: 2.2rem; margin-bottom: 6px; }
+    .card .temperatura { font-size: 1.8rem; font-weight: 800; }
+    .card .descricao { font-size: 0.72rem; color: #94a3b8; margin: 4px 0 10px; }
+    .card .detalhes { display: flex; justify-content: space-around; font-size: 0.68rem; color: #64748b; border-top: 1px solid rgba(255,255,255,0.08); padding-top: 8px; }
+    .card .detalhes span { display: flex; flex-direction: column; gap: 1px; align-items: center; }
+    .card .detalhes b { color: #e2e8f0; font-size: 0.78rem; }
+    .erro { color: #f87171; font-size: 0.72rem; margin-top: 6px; }
 
-    .card .temperatura {
-      font-size: 2rem;
-      font-weight: 700;
-      color: #fff;
-    }
+    footer { text-align: center; color: #475569; font-size: 0.72rem; margin-top: 28px; }
+    footer a { color: #38bdf8; }
 
-    .card .descricao {
-      font-size: 0.8rem;
-      color: #cbd5e1;
-      margin: 6px 0 12px;
-    }
-
-    .card .detalhes {
-      display: flex;
-      justify-content: space-around;
-      font-size: 0.75rem;
-      color: #94a3b8;
-      border-top: 1px solid rgba(255,255,255,0.1);
-      padding-top: 10px;
-    }
-
-    .card .detalhes span { display: flex; flex-direction: column; gap: 2px; align-items: center; }
-    .card .detalhes b { color: #e2e8f0; font-size: 0.85rem; }
-
-    .loading { color: #64748b; font-size: 1.5rem; }
-
-    .erro { color: #f87171; font-size: 0.8rem; margin-top: 8px; }
-
-    footer {
-      text-align: center;
-      color: #475569;
-      font-size: 0.75rem;
-      margin-top: 40px;
+    @media (max-width: 800px) {
+      .layout { flex-direction: column; }
+      .mapa-wrapper { position: static; width: 100%; }
     }
   </style>
 </head>
 <body>
 
-<h1>🌤️ Previsão do Tempo</h1>
-<p class="subtitle">Capitais do Brasil — Dados em tempo real</p>
-<p id="status">Carregando dados...</p>
+<header>
+  <h1>🌤️ Previsão do Tempo</h1>
+  <p class="subtitle">Capitais do Brasil — Dados em tempo real</p>
+  <p id="status">Carregando dados...</p>
+</header>
 
-<div class="grid" id="grid"></div>
+<div class="layout">
 
-<footer>Dados fornecidos por <a href="https://open-meteo.com" style="color:#38bdf8">Open-Meteo</a> · Atualizado agora</footer>
+  <div class="mapa-wrapper">
+    <svg id="mapa" viewBox="0 0 500 560" preserveAspectRatio="xMidYMid meet"></svg>
+    <div id="tooltip" class="tooltip hidden"></div>
+
+    <div class="legenda">
+      <span class="legenda-titulo">Temperatura (°C)</span>
+      <div class="legenda-itens">
+        <div class="legenda-item"><div class="legenda-cor" style="background:#3b82f6"></div>&lt; 15</div>
+        <div class="legenda-item"><div class="legenda-cor" style="background:#06b6d4"></div>15 – 20</div>
+        <div class="legenda-item"><div class="legenda-cor" style="background:#22c55e"></div>20 – 25</div>
+        <div class="legenda-item"><div class="legenda-cor" style="background:#eab308"></div>25 – 30</div>
+        <div class="legenda-item"><div class="legenda-cor" style="background:#f97316"></div>30 – 35</div>
+        <div class="legenda-item"><div class="legenda-cor" style="background:#ef4444"></div>&gt; 35</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="cards-wrapper">
+    <div class="grid" id="grid"></div>
+  </div>
+
+</div>
+
+<footer>Dados: <a href="https://open-meteo.com">Open-Meteo</a> &middot; Mapa: IBGE</footer>
 
 <script>
 const capitais = [
-  { cidade: 'Rio Branco',      estado: 'AC', lat: -9.975,   lon: -67.824 },
-  { cidade: 'Maceió',          estado: 'AL', lat: -9.666,   lon: -35.735 },
-  { cidade: 'Macapá',          estado: 'AP', lat: 0.034,    lon: -51.066 },
-  { cidade: 'Manaus',          estado: 'AM', lat: -3.119,   lon: -60.022 },
-  { cidade: 'Salvador',        estado: 'BA', lat: -12.971,  lon: -38.501 },
-  { cidade: 'Fortaleza',       estado: 'CE', lat: -3.717,   lon: -38.543 },
-  { cidade: 'Brasília',        estado: 'DF', lat: -15.780,  lon: -47.929 },
-  { cidade: 'Vitória',         estado: 'ES', lat: -20.319,  lon: -40.338 },
-  { cidade: 'Goiânia',         estado: 'GO', lat: -16.686,  lon: -49.264 },
-  { cidade: 'São Luís',        estado: 'MA', lat: -2.529,   lon: -44.303 },
-  { cidade: 'Cuiabá',          estado: 'MT', lat: -15.601,  lon: -56.097 },
-  { cidade: 'Campo Grande',    estado: 'MS', lat: -20.469,  lon: -54.620 },
-  { cidade: 'Belo Horizonte',  estado: 'MG', lat: -19.917,  lon: -43.934 },
-  { cidade: 'Belém',           estado: 'PA', lat: -1.455,   lon: -48.503 },
-  { cidade: 'João Pessoa',     estado: 'PB', lat: -7.115,   lon: -34.863 },
-  { cidade: 'Curitiba',        estado: 'PR', lat: -25.428,  lon: -49.273 },
-  { cidade: 'Recife',          estado: 'PE', lat: -8.054,   lon: -34.881 },
-  { cidade: 'Teresina',        estado: 'PI', lat: -5.092,   lon: -42.803 },
-  { cidade: 'Rio de Janeiro',  estado: 'RJ', lat: -22.906,  lon: -43.172 },
-  { cidade: 'Natal',           estado: 'RN', lat: -5.795,   lon: -35.209 },
-  { cidade: 'Porto Alegre',    estado: 'RS', lat: -30.034,  lon: -51.217 },
-  { cidade: 'Porto Velho',     estado: 'RO', lat: -8.761,   lon: -63.900 },
-  { cidade: 'Boa Vista',       estado: 'RR', lat: 2.819,    lon: -60.673 },
-  { cidade: 'Florianópolis',   estado: 'SC', lat: -27.595,  lon: -48.548 },
-  { cidade: 'São Paulo',       estado: 'SP', lat: -23.549,  lon: -46.633 },
-  { cidade: 'Aracaju',         estado: 'SE', lat: -10.947,  lon: -37.073 },
-  { cidade: 'Palmas',          estado: 'TO', lat: -10.184,  lon: -48.334 },
+  { cidade: 'Rio Branco',     estado: 'AC', lat: -9.975,  lon: -67.824 },
+  { cidade: 'Maceió',         estado: 'AL', lat: -9.666,  lon: -35.735 },
+  { cidade: 'Macapá',         estado: 'AP', lat:  0.034,  lon: -51.066 },
+  { cidade: 'Manaus',         estado: 'AM', lat: -3.119,  lon: -60.022 },
+  { cidade: 'Salvador',       estado: 'BA', lat: -12.971, lon: -38.501 },
+  { cidade: 'Fortaleza',      estado: 'CE', lat: -3.717,  lon: -38.543 },
+  { cidade: 'Brasília',       estado: 'DF', lat: -15.780, lon: -47.929 },
+  { cidade: 'Vitória',        estado: 'ES', lat: -20.319, lon: -40.338 },
+  { cidade: 'Goiânia',        estado: 'GO', lat: -16.686, lon: -49.264 },
+  { cidade: 'São Luís',       estado: 'MA', lat: -2.529,  lon: -44.303 },
+  { cidade: 'Cuiabá',         estado: 'MT', lat: -15.601, lon: -56.097 },
+  { cidade: 'Campo Grande',   estado: 'MS', lat: -20.469, lon: -54.620 },
+  { cidade: 'Belo Horizonte', estado: 'MG', lat: -19.917, lon: -43.934 },
+  { cidade: 'Belém',          estado: 'PA', lat: -1.455,  lon: -48.503 },
+  { cidade: 'João Pessoa',    estado: 'PB', lat: -7.115,  lon: -34.863 },
+  { cidade: 'Curitiba',       estado: 'PR', lat: -25.428, lon: -49.273 },
+  { cidade: 'Recife',         estado: 'PE', lat: -8.054,  lon: -34.881 },
+  { cidade: 'Teresina',       estado: 'PI', lat: -5.092,  lon: -42.803 },
+  { cidade: 'Rio de Janeiro', estado: 'RJ', lat: -22.906, lon: -43.172 },
+  { cidade: 'Natal',          estado: 'RN', lat: -5.795,  lon: -35.209 },
+  { cidade: 'Porto Alegre',   estado: 'RS', lat: -30.034, lon: -51.217 },
+  { cidade: 'Porto Velho',    estado: 'RO', lat: -8.761,  lon: -63.900 },
+  { cidade: 'Boa Vista',      estado: 'RR', lat:  2.819,  lon: -60.673 },
+  { cidade: 'Florianópolis',  estado: 'SC', lat: -27.595, lon: -48.548 },
+  { cidade: 'São Paulo',      estado: 'SP', lat: -23.549, lon: -46.633 },
+  { cidade: 'Aracaju',        estado: 'SE', lat: -10.947, lon: -37.073 },
+  { cidade: 'Palmas',         estado: 'TO', lat: -10.184, lon: -48.334 },
 ];
 
+const ibgeParaSigla = {
+  '12':'AC','27':'AL','16':'AP','13':'AM','29':'BA','23':'CE','53':'DF',
+  '32':'ES','52':'GO','21':'MA','51':'MT','50':'MS','31':'MG','15':'PA',
+  '25':'PB','41':'PR','26':'PE','22':'PI','33':'RJ','24':'RN','43':'RS',
+  '11':'RO','14':'RR','42':'SC','35':'SP','28':'SE','17':'TO'
+};
+
+const capitalPorSigla = {};
+capitais.forEach(c => capitalPorSigla[c.estado] = c);
+
+const dadosClima = {};
+let estadoAtivo = null;
+
 function codigoParaInfo(code) {
-  if (code === 0)            return { icone: '☀️',  desc: 'Céu limpo' };
-  if (code <= 2)             return { icone: '🌤️',  desc: 'Parcialmente nublado' };
-  if (code === 3)            return { icone: '☁️',  desc: 'Nublado' };
-  if (code <= 49)            return { icone: '🌫️',  desc: 'Névoa/neblina' };
-  if (code <= 59)            return { icone: '🌦️',  desc: 'Garoa' };
-  if (code <= 69)            return { icone: '🌧️',  desc: 'Chuva' };
-  if (code <= 79)            return { icone: '❄️',  desc: 'Neve' };
-  if (code <= 82)            return { icone: '🌧️',  desc: 'Chuva forte' };
-  if (code <= 86)            return { icone: '🌨️',  desc: 'Neve forte' };
-  if (code <= 99)            return { icone: '⛈️',  desc: 'Tempestade' };
+  if (code === 0)  return { icone: '☀️',  desc: 'Céu limpo' };
+  if (code <= 2)   return { icone: '🌤️',  desc: 'Parcialmente nublado' };
+  if (code === 3)  return { icone: '☁️',  desc: 'Nublado' };
+  if (code <= 49)  return { icone: '🌫️',  desc: 'Névoa / neblina' };
+  if (code <= 59)  return { icone: '🌦️',  desc: 'Garoa' };
+  if (code <= 69)  return { icone: '🌧️',  desc: 'Chuva' };
+  if (code <= 79)  return { icone: '❄️',  desc: 'Neve' };
+  if (code <= 82)  return { icone: '🌧️',  desc: 'Chuva forte' };
+  if (code <= 86)  return { icone: '🌨️',  desc: 'Neve forte' };
+  if (code <= 99)  return { icone: '⛈️',  desc: 'Tempestade' };
   return { icone: '🌡️', desc: 'Desconhecido' };
 }
 
+function tempParaCor(temp) {
+  if (temp == null) return 'rgba(100,116,139,0.28)';
+  if (temp < 15)   return '#3b82f6';
+  if (temp < 20)   return '#06b6d4';
+  if (temp < 25)   return '#22c55e';
+  if (temp < 30)   return '#eab308';
+  if (temp < 35)   return '#f97316';
+  return '#ef4444';
+}
+
+// ---- CARDS ----
 function criarCardVazio(capital) {
   const div = document.createElement('div');
   div.className = 'card';
@@ -177,73 +276,197 @@ function criarCardVazio(capital) {
   div.innerHTML = `
     <div class="estado">${capital.estado}</div>
     <div class="cidade">${capital.cidade}</div>
-    <div class="icone loading">⏳</div>
-    <div class="temperatura">--°C</div>
+    <div class="icone" style="color:#475569">⏳</div>
+    <div class="temperatura" style="color:#475569">--°C</div>
     <div class="descricao">Carregando...</div>
     <div class="detalhes">
       <span>💧<b>--%</b>Umidade</span>
       <span>💨<b>-- km/h</b>Vento</span>
-    </div>
-  `;
+    </div>`;
+  div.addEventListener('click', () => clicarEstado(capital.estado));
   return div;
 }
 
-function preencherCard(capital, dados) {
-  const c = dados.current;
-  const info = codigoParaInfo(c.weather_code);
+function preencherCard(capital, temp, info, umidade, vento) {
   const card = document.getElementById(`card-${capital.estado}`);
+  if (!card) return;
+  const era = card.classList.contains('destacado');
   card.innerHTML = `
     <div class="estado">${capital.estado}</div>
     <div class="cidade">${capital.cidade}</div>
     <div class="icone">${info.icone}</div>
-    <div class="temperatura">${Math.round(c.temperature_2m)}°C</div>
+    <div class="temperatura">${Math.round(temp)}°C</div>
     <div class="descricao">${info.desc}</div>
     <div class="detalhes">
-      <span>💧<b>${c.relative_humidity_2m}%</b>Umidade</span>
-      <span>💨<b>${Math.round(c.wind_speed_10m)} km/h</b>Vento</span>
-    </div>
-  `;
+      <span>💧<b>${umidade}%</b>Umidade</span>
+      <span>💨<b>${Math.round(vento)} km/h</b>Vento</span>
+    </div>`;
+  if (era) card.classList.add('destacado');
+  card.addEventListener('click', () => clicarEstado(capital.estado));
 }
 
-function erroCard(capital, msg) {
-  const card = document.getElementById(`card-${capital.estado}`);
-  card.innerHTML += `<div class="erro">${msg}</div>`;
+// ---- MAP INTERACTION ----
+function clicarEstado(sigla) {
+  // Toggle: if same state, deselect
+  if (estadoAtivo === sigla) {
+    removerDestaque(sigla);
+    estadoAtivo = null;
+    return;
+  }
+  if (estadoAtivo) removerDestaque(estadoAtivo);
+  estadoAtivo = sigla;
+  aplicarDestaque(sigla, true);
+
+  const card = document.getElementById(`card-${sigla}`);
+  if (card) {
+    card.classList.add('destacado');
+    card.classList.remove('pulso');
+    void card.offsetWidth;
+    card.classList.add('pulso');
+    card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
 }
 
-async function carregarTempo() {
+function aplicarDestaque(sigla, permanente = false) {
+  d3.select(`#path-${sigla}`)
+    .attr('stroke', '#38bdf8')
+    .attr('stroke-width', permanente ? 2 : 1.5);
+}
+
+function removerDestaque(sigla) {
+  if (sigla === estadoAtivo) return;
+  d3.select(`#path-${sigla}`)
+    .attr('stroke', '#1e3a5f')
+    .attr('stroke-width', 0.7);
+  const card = document.getElementById(`card-${sigla}`);
+  if (card) card.classList.remove('destacado');
+}
+
+// ---- MAP INIT ----
+function iniciarMapa(geojson) {
+  const tooltip = document.getElementById('tooltip');
+  const svg = d3.select('#mapa');
+
+  const projection = d3.geoMercator()
+    .center([-54, -15])
+    .scale(700)
+    .translate([250, 280]);
+
+  const pathGen = d3.geoPath().projection(projection);
+
+  svg.selectAll('path')
+    .data(geojson.features)
+    .enter()
+    .append('path')
+    .attr('class', 'estado-path')
+    .attr('id', d => `path-${ibgeParaSigla[d.properties.codarea]}`)
+    .attr('d', pathGen)
+    .attr('fill', d => tempParaCor(dadosClima[ibgeParaSigla[d.properties.codarea]]?.temp))
+    .on('mousemove', function(event, d) {
+      const sigla = ibgeParaSigla[d.properties.codarea];
+      const capital = capitalPorSigla[sigla];
+      const clima = dadosClima[sigla];
+
+      tooltip.classList.remove('hidden');
+      tooltip.style.left = (event.clientX + 18) + 'px';
+      tooltip.style.top  = (event.clientY - 14) + 'px';
+
+      if (clima) {
+        tooltip.innerHTML = `
+          <div class="tt-estado">${sigla}</div>
+          <div class="tt-cidade">${capital?.cidade}</div>
+          <div class="tt-linha">
+            <span class="tt-icone">${clima.icone}</span>
+            <span class="tt-temp">${Math.round(clima.temp)}°C</span>
+          </div>
+          <div class="tt-desc">${clima.desc}</div>
+          <div class="tt-extras">
+            <span>💧 ${clima.umidade}%</span>
+            <span>💨 ${Math.round(clima.vento)} km/h</span>
+          </div>`;
+      } else {
+        tooltip.innerHTML = `
+          <div class="tt-estado">${sigla}</div>
+          <div class="tt-cidade">${capital?.cidade || sigla}</div>
+          <div class="tt-desc" style="margin-top:6px">Carregando...</div>`;
+      }
+
+      if (sigla !== estadoAtivo) {
+        aplicarDestaque(sigla);
+        const card = document.getElementById(`card-${sigla}`);
+        if (card) card.classList.add('destacado');
+      }
+    })
+    .on('mouseleave', function(event, d) {
+      const sigla = ibgeParaSigla[d.properties.codarea];
+      tooltip.classList.add('hidden');
+      if (sigla !== estadoAtivo) {
+        removerDestaque(sigla);
+      }
+    })
+    .on('click', function(event, d) {
+      clicarEstado(ibgeParaSigla[d.properties.codarea]);
+    });
+}
+
+function atualizarCorMapa(sigla) {
+  d3.select(`#path-${sigla}`)
+    .transition().duration(600)
+    .attr('fill', tempParaCor(dadosClima[sigla]?.temp));
+}
+
+// ---- MAIN ----
+async function main() {
   const grid = document.getElementById('grid');
   const status = document.getElementById('status');
 
-  // Criar todos os cards vazios primeiro
   capitais.forEach(c => grid.appendChild(criarCardVazio(c)));
 
-  // Buscar dados em paralelo
-  let concluidos = 0;
+  // Load map and weather in parallel
+  const [geojson] = await Promise.all([
+    fetch('https://servicodados.ibge.gov.br/api/v3/malhas/paises/BR?formato=application/vnd.geo%2Bjson&qualidade=intermediaria&intrarregiao=UF')
+      .then(r => r.json()).catch(() => null)
+  ]);
+
+  if (geojson) iniciarMapa(geojson);
+
+  let done = 0;
   const total = capitais.length;
 
-  const promessas = capitais.map(async (capital) => {
+  await Promise.all(capitais.map(async (capital) => {
     const url = `https://api.open-meteo.com/v1/forecast?latitude=${capital.lat}&longitude=${capital.lon}` +
-      `&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m` +
-      `&timezone=America%2FSao_Paulo`;
+      `&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&timezone=America%2FSao_Paulo`;
     try {
       const res = await fetch(url);
-      if (!res.ok) throw new Error('Erro na API');
+      if (!res.ok) throw new Error();
       const dados = await res.json();
-      preencherCard(capital, dados);
-    } catch (e) {
-      erroCard(capital, 'Falha ao carregar');
-    } finally {
-      concluidos++;
-      status.textContent = `Carregando... ${concluidos}/${total}`;
-    }
-  });
+      const c = dados.current;
+      const info = codigoParaInfo(c.weather_code);
 
-  await Promise.all(promessas);
+      dadosClima[capital.estado] = {
+        temp: c.temperature_2m,
+        icone: info.icone,
+        desc: info.desc,
+        umidade: c.relative_humidity_2m,
+        vento: c.wind_speed_10m,
+      };
+
+      preencherCard(capital, c.temperature_2m, info, c.relative_humidity_2m, c.wind_speed_10m);
+      atualizarCorMapa(capital.estado);
+    } catch {
+      const card = document.getElementById(`card-${capital.estado}`);
+      if (card) card.innerHTML += `<div class="erro">Falha ao carregar</div>`;
+    } finally {
+      done++;
+      status.textContent = `Carregando... ${done}/${total}`;
+    }
+  }));
+
   const agora = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
   status.textContent = `✅ Dados atualizados às ${agora}`;
 }
 
-carregarTempo();
+main();
 </script>
 </body>
 </html>
